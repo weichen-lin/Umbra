@@ -70,8 +70,17 @@ describe("handleRequest", () => {
     expect((await get("/secrets/dev/db", generateToken())).status).toBe(401);
   });
 
+  it("accepts a percent-encoded path (ESO escapes remoteRef.key)", async () => {
+    const res = await get("/secrets/prod%2Fpayment%2Fdb", paymentToken);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { DB_PASSWORD: "prod-secret" } });
+    expect((await get("/secrets/prod%2Fpayment%2Fdb", devToken)).status).toBe(403);
+  });
+
   it("rejects traversal and non-GET", async () => {
     expect((await get("/secrets/dev/..%2Fprod/payment/db", devToken)).status).toBe(400);
+    expect((await get("/secrets/dev%2F%2E%2E%2Fprod%2Fpayment%2Fdb", devToken)).status).toBe(400);
+    expect((await get("/secrets/dev/%zz", devToken)).status).toBe(400);
     expect((await get("/secrets/dev/db", devToken, "PUT")).status).toBe(405);
     expect((await get("/other", devToken)).status).toBe(404);
   });

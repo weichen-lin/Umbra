@@ -23,6 +23,14 @@ function json(status: number, body: unknown): Response {
   });
 }
 
+function decodePath(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null; // malformed escape such as "%zz"
+  }
+}
+
 function bearerToken(request: Request): string | null {
   const match = /^Bearer ([^\s]+)$/.exec(request.headers.get("authorization") ?? "");
   return match?.[1] ?? null;
@@ -33,8 +41,11 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
   if (!url.pathname.startsWith(ROUTE)) return json(404, { error: "not_found" });
   if (request.method !== "GET") return json(405, { error: "method_not_allowed" });
 
-  const path = url.pathname.slice(ROUTE.length);
-  if (!isValidSecretPath(path)) return json(400, { error: "invalid_path" });
+  // Clients may percent-encode the path (ESO's webhook provider escapes remoteRef.key,
+  // sending "/" as %2F). Decode first, then validate: the strict charset still rejects
+  // "..", empty segments and anything else a decoded path could smuggle in.
+  const path = decodePath(url.pathname.slice(ROUTE.length));
+  if (path === null || !isValidSecretPath(path)) return json(400, { error: "invalid_path" });
 
   const token = bearerToken(request);
   if (!token) return json(401, { error: "unauthorized" });
