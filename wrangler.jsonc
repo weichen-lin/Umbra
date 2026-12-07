@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "umbra",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Served on workers.dev, which must have Cloudflare Access enabled (Worker settings →
+  // Domains & Routes) right after the first deploy with this on. Preview URLs stay off:
+  // they would be one more address to protect.
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "SECRETS", "bucket_name": "umbra-secrets" }],
+}

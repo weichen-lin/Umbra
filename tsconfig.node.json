@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "src/cli/**/*.ts",
+    "src/shared/**/*.ts",
+    "src/**/*.test.ts",
+    "src/worker/handler.ts",
+    "src/worker/acl.ts",
+    "vite.config.ts"
+  ]
+}

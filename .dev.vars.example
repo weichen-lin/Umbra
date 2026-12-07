@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+# Generate values with: pnpm run secrets keygen / pnpm run secrets token <scope>...
+MASTER_KEY=
+# Only while rotating keys: the old key, so versions sealed with it still open.
+MASTER_KEY_PREVIOUS=
+ACL={}
