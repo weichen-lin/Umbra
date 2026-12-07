@@ -80,9 +80,12 @@ The catalog exists because wrangler cannot list R2 objects. The CLI keeps it up 
 
 `GET /secrets/<path>` with `Authorization: Bearer <token>` returns
 `{ "data": { "NAME": "value" }, "version": "<timestamp>" }` with `Cache-Control: no-store`.
-401 unknown token, 403 outside the token's scopes, 404 no such path.
+400 invalid path, 401 unknown token, 403 outside the token's scopes, 404 no such path.
+The path may be percent-encoded (`prod%2Fpayment%2Fdb`); it is decoded before validation.
 
-## ESO example (not yet tested against a cluster)
+## ESO example
+
+Tested with External Secrets Operator 2.15 (webhook provider) behind Cloudflare Access.
 
 ```yaml
 apiVersion: external-secrets.io/v1
@@ -92,22 +95,42 @@ metadata:
 spec:
   provider:
     webhook:
-      url: "https://secrets.example.com/secrets/{{ .remoteRef.key }}"
+      # ESO percent-encodes remoteRef.key, so "/" arrives as %2F; the Worker decodes it.
+      url: "https://umbra.<account>.workers.dev/secrets/{{ .remoteRef.key }}"
+      method: GET
+      timeout: 10s
       headers:
         Authorization: "Bearer {{ .auth.token }}"
+        # Cloudflare Access service token; omit both if Access is not enabled.
+        CF-Access-Client-Id: "{{ .auth.cf_client_id }}"
+        CF-Access-Client-Secret: "{{ .auth.cf_client_secret }}"
       result:
         jsonPath: "$.data"
       secrets:
         - name: auth
           secretRef:
-            name: umbra-token # kubectl create secret generic umbra-token --from-literal=token=umb_...
+            name: umbra-auth
+---
+# The webhook provider only reads Secrets carrying this label; without it every
+# ExternalSecret fails with "secret does not contain needed label".
+apiVersion: v1
+kind: Secret
+metadata:
+  name: umbra-auth
+  labels:
+    external-secrets.io/type: webhook
+type: Opaque
+stringData:
+  token: umb_...
+  cf_client_id: <id>.access
+  cf_client_secret: <secret>
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: payment-db
 spec:
-  refreshInterval: 1m
+  refreshInterval: 1h
   secretStoreRef:
     name: umbra
     kind: SecretStore
@@ -115,8 +138,17 @@ spec:
     name: payment-db
   dataFrom:
     - extract:
-        key: prod/payment/db
+        key: prod/payment/db # every field becomes a key of the Secret
 ```
+
+Write the `umbra-auth` Secret with your own tooling rather than committing it as above. To
+serve several namespaces, use one `ClusterSecretStore` per namespace, each with its own token
+scoped to that namespace's prefix and `spec.conditions` limiting it to that namespace; its
+`secretRef` then also needs a `namespace`.
+
+With the default `creationPolicy: Owner`, ESO adopts an existing Secret of the same name in
+place, and deleting the ExternalSecret deletes the Secret too. A Secret's `type` cannot change,
+so set `target.template.type` when adopting a non-Opaque Secret.
 
 ## Scripts
 
